@@ -14,7 +14,7 @@ from pathlib import Path
 import re
 import uuid
 
-from contracts import AnalysisResult, DeletionResult, MAX_UPLOAD_BYTES, MIN_GROUP_SIZE, validate_plan
+from contracts import AnalysisResult, DeletionResult, MAX_UPLOAD_BYTES, MIN_GROUP_SIZE, validate_plan, APPROVED_DEPARTMENTS, CSV_VALIDATION_ERRORS
 
 REMOTE_DIR = "/tmp/veil"
 CSV_PATH = REMOTE_DIR + "/students.csv"
@@ -189,7 +189,7 @@ def _filtered_result(payload: str, plan: dict) -> AnalysisResult:
         if not isinstance(row, dict) or set(row) != {"department", "count", "value"}:
             raise ValueError()
         department, count, value = row["department"], row["count"], row["value"]
-        if not isinstance(department, str) or not department.strip() or department in seen:
+        if not isinstance(department, str) or department not in APPROVED_DEPARTMENTS or department in seen:
             raise ValueError()
         seen.add(department)
         if type(count) is not int or count < MIN_GROUP_SIZE:
@@ -199,6 +199,10 @@ def _filtered_result(payload: str, plan: dict) -> AnalysisResult:
         if plan["operation"] == "count" and (type(value) is not int or value != count):
             raise ValueError()
     return result
+
+
+class DatasetValidationError(RuntimeError):
+    """Allowlisted worker validation error safe to show to the caller."""
 
 
 def run_analysis(workspace_id: str, plan: dict) -> AnalysisResult:
@@ -218,8 +222,16 @@ def run_analysis(workspace_id: str, plan: dict) -> AnalysisResult:
                 timeout=EXECUTION_TIMEOUT,
             )
             if response.exit_code != 0:
+                # Never forward arbitrary worker output or raw execution errors.
+                if isinstance(response.result, str) and len(response.result) < 1024:
+                    failure = json.loads(response.result)
+                    if (isinstance(failure, dict) and set(failure) == {"error"}
+                            and failure["error"] in CSV_VALIDATION_ERRORS):
+                        raise DatasetValidationError(failure["error"])
                 raise ValueError()
             return _filtered_result(response.result, approved)
+    except DatasetValidationError:
+        raise
     except Exception:
         raise RuntimeError(
             "Analysis could not be completed. Check the CSV format and required values, "

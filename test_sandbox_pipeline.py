@@ -22,7 +22,7 @@ HEADER = "student_id,name,email,department,score,attendance\n"
 
 def fixture(big=5, small=3):
     return (HEADER + "".join(f"{i},Synthetic,synthetic@example.com,Engineering,{60+10*i},90\n" for i in range(big))
-            + "".join(f"{i},Hidden,hidden@example.com,Suppressed secret,10,80\n" for i in range(small))).encode()
+            + "".join(f"{big+i},Hidden,hidden@example.com,Arts,10,80\n" for i in range(small))).encode()
 
 
 class WorkerTests(unittest.TestCase):
@@ -40,9 +40,10 @@ class WorkerTests(unittest.TestCase):
         self.assertNotIn("secret", json.dumps(result))
         self.assertNotIn("example.com", json.dumps(result))
 
-    def test_count_rows_even_duplicate_ids(self):
-        result = self.analyze(fixture().replace(b"1,Synthetic", b"0,Synthetic"), COUNT)
-        self.assertEqual(result["rows"][0]["value"], 5)
+    def test_duplicate_students_are_rejected(self):
+        for plan in (PLAN, COUNT):
+            with self.assertRaisesRegex(RuntimeError, "nonempty and unique"):
+                self.analyze(fixture().replace(b"1,Synthetic", b"0,Synthetic"), plan)
 
     def test_attendance(self):
         result = self.analyze(fixture(), dict(PLAN, metric="attendance"))
@@ -69,16 +70,16 @@ class WorkerTests(unittest.TestCase):
                 with self.subTest(case=samples.index(data), operation=plan["operation"]):
                     with self.assertRaises(RuntimeError) as raised:
                         self.analyze(data, plan)
-                    self.assertEqual(str(raised.exception), worker.DATA_ERROR)
+                    self.assertEqual(str(raised.exception), worker.CSV_SIZE_ERROR if not data else worker.DATA_ERROR)
 
     def test_size_limit_in_worker(self):
         with self.assertRaises(RuntimeError):
             self.analyze(b"x" * (worker.MAX_UPLOAD_BYTES + 1))
 
     def test_extreme_finite_mean(self):
-        data = (HEADER + "1,A,a@example.com,Engineering,1e308,90\n"*5).encode()
+        data = (HEADER + "".join(f"{i},A,a@example.com,Engineering,1e308,90\n" for i in range(5))).encode()
         self.assertEqual(self.analyze(data)["rows"][0]["value"], 1e308)
-        data = (HEADER + "1,A,a@example.com,Engineering,5e-324,90\n"*5).encode()
+        data = (HEADER + "".join(f"{i},A,a@example.com,Engineering,5e-324,90\n" for i in range(5))).encode()
         self.assertEqual(self.analyze(data)["rows"][0]["value"], 5e-324)
 
     def test_bom_and_quoted_fields(self):

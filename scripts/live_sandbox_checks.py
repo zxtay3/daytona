@@ -55,11 +55,11 @@ def verify_case(label, csv_bytes, plan, expected=None, rejected=False):
 
 
 def main():
-    small = (HEADER + "1,Synthetic,synthetic@example.com,Hidden,80,90\n"*4).encode()
+    small = (HEADER + "".join(f"{i},Synthetic,synthetic@example.com,Arts,80,90\n" for i in range(4))).encode()
     expected = {"rows": [], "operation": "count", "metric": None, "suppression_applied": True}
     verify_case("ALL_SUPPRESSED", small, COUNT, expected=expected)
-    malformed = (HEADER + "1,Synthetic,synthetic@example.com,Engineering,80,90\n"*5
-                 + "2,Secret record,secret@example.com,Small,NaN,90\n").encode()
+    malformed = (HEADER + "".join(f"{i},Synthetic,synthetic@example.com,Engineering,80,90\n" for i in range(5))
+                 + "9,Secret record,secret@example.com,Arts,NaN,90\n").encode()
     verify_case("INVALID_SUPPRESSED_ROW", malformed, COUNT, rejected=True)
 
     # Force a client-side failure AFTER the real CSV upload, then verify the

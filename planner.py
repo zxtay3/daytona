@@ -107,10 +107,18 @@ def _call_qwen(messages):
         if len(raw) > 65536:
             raise ValueError()
         result = json.loads(raw)
-        choice = result["choices"][0]
-        if choice.get("finish_reason") != "stop":
+        if not isinstance(result, dict):
             raise ValueError()
-        content = choice["message"]["content"]
+        choices = result.get("choices")
+        if not isinstance(choices, list) or len(choices) != 1:
+            raise ValueError()
+        choice = choices[0]
+        if not isinstance(choice, dict) or choice.get("finish_reason") != "stop":
+            raise ValueError()
+        message = choice.get("message")
+        if not isinstance(message, dict):
+            raise ValueError()
+        content = message.get("content")
         if not isinstance(content, str):
             raise ValueError()
         return content

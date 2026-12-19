@@ -93,3 +93,38 @@ The supplied `scripts/live_sandbox_checks.py` creates temporary cloud resources 
 - Explicit cleanup uses `delete(wait=True)` plus a fresh lookup. A stopped sandbox or accepted deletion request is not counted as deletion. See [official deletion semantics](https://www.daytona.io/docs/en/python-sdk/sync/sandbox/).
 
 Small-group suppression is a basic disclosure precaution, not guaranteed anonymization. Confirmed provider resource deletion does not establish physical erasure from provider backups, nor clear browser memory or previously downloaded reports.
+
+## Backend review fixes
+
+The worker now enforces one row per student: `student_id` is trimmed, must be
+nonempty, and must be unique across the entire file (including suppressed groups).
+IDs remain case-sensitive. Duplicate records are rejected rather than silently
+removed, so counts and the five-person threshold refer to distinct declared IDs.
+This does not establish that the supplied IDs correspond to real unique people.
+
+Department labels are restricted to the fixed public categories in `contracts.py`:
+Engineering, Business, Science, Arts, and Small department. Matching ignores case
+and surrounding whitespace; output always uses the canonical spelling. Unknown
+labels, personal information, and formula-like labels are rejected, including in
+suppressed groups. New categories require an explicit reviewed policy change.
+The service independently rejects aggregate output with non-approved labels.
+
+CSV field parsing now permits fields up to the existing 10 MB total-file bound,
+so long notes in unused columns no longer trip Python's default 128 KiB field
+limit. The original parser limit is restored after execution. Oversized files,
+duplicate IDs, and unknown departments have fixed, actionable validation messages.
+The worker and service forward only allowlisted messages, never raw input/errors.
+
+Qwen response envelopes are type-checked before accessing nested fields. Malformed
+provider responses become sanitized provider failures and use Codex in auto mode;
+unsupported or invalid analysis plans still do not trigger provider fallback.
+
+Regression checks:
+
+```sh
+.venv/bin/python -m unittest discover -v
+.venv/bin/python scripts/live_backend_regressions.py
+```
+
+The second command uses synthetic data in a real sandbox and confirms deletion.
+No frontend changes are needed; function signatures and result shapes are unchanged.
