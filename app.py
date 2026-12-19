@@ -16,6 +16,7 @@ st.set_page_config(page_title="Veil", page_icon="◈", layout="wide")
 for key, default in {
     "workspace_id": None, "result": None, "plan_result": None,
     "plan_question": None, "sample": False, "deletion_message": None,
+    "processing_error": None,
 }.items():
     if key not in st.session_state:
         st.session_state[key] = default
@@ -23,7 +24,7 @@ s = st.session_state
 
 st.title("Veil")
 st.write("Sensitive data in. Filtered insights out. A temporary workspace for analysis.")
-st.warning("Skeleton build: the AI planner and Daytona operations are not connected yet. Use synthetic data only.")
+st.info("Planner: Qwen Cloud with local Codex fallback. Daytona processing awaits Person 2’s integration. Use synthetic data only.")
 st.caption("The app server temporarily handles uploads in memory. Uploaded records must never be sent to the model.")
 
 
@@ -51,7 +52,8 @@ with left:
         s.plan_result = None
     if st.button("Preview analysis plan", disabled=bool(s.workspace_id)):
         try:
-            s.plan_result = make_plan(question)
+            with st.spinner("Planning your analysis…"):
+                s.plan_result = make_plan(question)
             s.plan_question = question
         except Exception:
             st.error("Planner unavailable. No analysis was started.")
@@ -70,13 +72,14 @@ with left:
             st.error("Upload must be nonempty and at most 10 MB.")
         else:
             s.result = None
+            s.processing_error = None
             s.deletion_message = None
             try:
                 with st.spinner("Processing in Daytona…"):
                     s.workspace_id = create_workspace(data)
                     s.result = run_analysis(s.workspace_id, s.plan_result["plan"])
             except Exception:
-                st.error("Processing failed. No report was produced.")
+                s.processing_error = "Processing failed. No report was produced. Daytona integration is not yet connected."
                 if s.workspace_id:
                     cleanup()
             finally:
@@ -85,6 +88,8 @@ with left:
 
 with right:
     st.subheader("3. Review and download")
+    if s.processing_error:
+        st.error(s.processing_error)
     st.caption("Groups smaller than five are suppressed. This is not a guarantee of anonymity.")
     if s.result:
         st.dataframe(s.result["rows"], use_container_width=True)
