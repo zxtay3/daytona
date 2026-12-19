@@ -1,0 +1,5 @@
+# Person 1 owns dependency changes. Pin versions after the first working integration.
+streamlit>=1.32,<2
+python-dotenv>=1,<2
+# Person 2: add the verified Daytona SDK version.
+# Person 3: add the selected model provider SDK.
