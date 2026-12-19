@@ -1,17 +1,20 @@
 """Veil: temporary analysis of synthetic sensitive-looking datasets."""
 import hashlib
-import io
 import json
 
 import pandas as pd
 import streamlit as st
+from dotenv import load_dotenv
+from pathlib import Path
+
+from contracts import APPROVED_SCHEMA, MAX_UPLOAD_BYTES
 
 from planner import make_plan
 from sample_data import make_sample_csv
-from sandbox_service import create_workspace, run_analysis, delete_workspace
+from sandbox_service import WorkspaceCreationError, create_workspace, run_analysis, delete_workspace
 
-MAX_BYTES = 10 * 1024 * 1024
-APPROVED_SCHEMA = {"student_id": "string", "department": "string", "score": "number"}
+load_dotenv(Path(__file__).with_name(".env"))
+MAX_BYTES = MAX_UPLOAD_BYTES
 
 st.set_page_config(page_title="Veil", page_icon="🔒", layout="centered")
 st.title("Veil")
@@ -21,7 +24,7 @@ st.warning("Small groups are suppressed. This is not a guarantee of anonymity.")
 DEFAULTS = {
     "workspace_id": None,
     "workspace_source": None,
-    "deletion_status": "Deleted",
+    "deletion_status": "Not created",
     "deletion_message": "No active workspace",
     "plan_response": None,
     "plan_question": None,
@@ -31,6 +34,7 @@ DEFAULTS = {
     "busy": False,
     "question_seen": "",
     "source_seen": None,
+    "processing_error": None,
 }
 for key, default in DEFAULTS.items():
     if key not in st.session_state:
@@ -100,6 +104,9 @@ if source_id != st.session_state.source_seen:
     st.session_state.plan_response = None
     st.session_state.plan_question = None
     st.session_state.plan_source = None
+    st.session_state.results = None
+    st.session_state.results_source = None
+    st.session_state.processing_error = None
 
 active = st.session_state.workspace_id is not None
 source_changed = active and source_id != st.session_state.workspace_source
@@ -107,7 +114,8 @@ if source_changed:
     st.error("Dataset changed. Delete the existing workspace before running another dataset.")
 
 st.subheader("2. Ask and preview")
-question = st.text_input("Question", placeholder="What is the average score by department?")
+question = st.text_input("Question — do not include personal details", placeholder="What is the average score by department?")
+st.caption("Examples: Average attendance by department · How many students are in each department?")
 if question != st.session_state.question_seen:
     st.session_state.question_seen = question
     st.session_state.plan_response = None
@@ -118,7 +126,8 @@ can_plan = bool(question.strip() and source_id and not source_changed and not st
 if st.button("Generate plan", disabled=not can_plan):
     st.session_state.busy = True
     try:
-        response = make_plan(question.strip())
+        with st.spinner("Planning your analysis…"):
+            response = make_plan(question.strip())
         if not isinstance(response, dict):
             raise ValueError("Invalid planner response")
         st.session_state.plan_response = response
@@ -148,6 +157,8 @@ if active:
 can_run = valid_plan and not source_changed and not st.session_state.busy and bool(csv_bytes)
 if st.button("Run analysis", disabled=not can_run):
     st.session_state.busy = True
+    st.session_state.results = None
+    st.session_state.processing_error = None
     try:
         if st.session_state.workspace_id is None:
             wid = create_workspace(csv_bytes)
@@ -162,16 +173,25 @@ if st.button("Run analysis", disabled=not can_run):
             raise RuntimeError("Analysis did not return a valid aggregate result.")
         st.session_state.results = output
         st.session_state.results_source = source_id
+    except WorkspaceCreationError as exc:
+        st.session_state.workspace_id = exc.workspace_id
+        st.session_state.workspace_source = source_id if exc.workspace_id else None
+        st.session_state.processing_error = str(exc)
+        st.session_state.deletion_status = "Deletion failed" if exc.workspace_id else "No active workspace"
+        st.session_state.deletion_message = "Setup cleanup is unconfirmed. Retry deletion." if exc.workspace_id else str(exc)
     except RuntimeError as exc:
-        st.error(str(exc))
+        st.session_state.processing_error = str(exc)
         if st.session_state.workspace_id:
             attempt_delete()
     except Exception:
-        st.error("Processing failed. Please retry or contact an organizer.")
+        st.session_state.processing_error = "Processing failed. Please retry or contact an organizer."
         if st.session_state.workspace_id:
             attempt_delete()
     finally:
         st.session_state.busy = False
+
+if st.session_state.processing_error:
+    st.error(st.session_state.processing_error)
 
 if st.session_state.results is not None:
     st.subheader("4. Aggregate results")
@@ -180,10 +200,10 @@ if st.session_state.results is not None:
     if result.get("suppression_applied") is True:
         st.info("Small-group suppression applied by the analysis worker.")
     else:
-        st.warning("Small-group suppression was not confirmed by the analysis worker.")
+        st.caption("No groups were below the suppression threshold.")
     # Only the aggregate rows returned by the service are shown, never uploaded records.
     rows = result["rows"]
-    aggregate_df = pd.DataFrame(rows)
+    aggregate_df = pd.DataFrame(rows, columns=["department", "count", "value"])
     st.dataframe(aggregate_df, hide_index=True, use_container_width=True)
     st.download_button("Download aggregate CSV", data=aggregate_df.to_csv(index=False).encode("utf-8"),
                        file_name="veil_aggregate.csv", mime="text/csv")

@@ -1,7 +1,13 @@
 .env
 .env.*
 !.env.example
-__pycache__/
-*.pyc
 .venv/
-.streamlit/secrets.toml
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.DS_Store
+# Never commit datasets or generated exports.
+*.csv
+uploads/
+outputs/
