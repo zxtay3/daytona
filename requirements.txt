@@ -1,5 +1,5 @@
-# Person 1 owns dependency changes. Pin versions after the first working integration.
-streamlit>=1.32,<2
-python-dotenv>=1,<2
-# Person 2: add the verified Daytona SDK version.
-# Person 3: add the selected model provider SDK.
+# Verified together on Python 3.12. Python 3.10+ is required by Daytona.
+streamlit==1.68.0
+python-dotenv==1.2.4
+daytona[v0-sdk]==2.17.0
+# The planner uses Python's standard library and the optional local Codex CLI.

@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 from contracts import APPROVED_SCHEMA, MAX_UPLOAD_BYTES
 from planner import make_plan
 from sample_data import make_sample_csv
-from sandbox_service import create_workspace, delete_workspace, run_analysis
+from sandbox_service import WorkspaceCreationError, create_workspace, delete_workspace, run_analysis
 
 load_dotenv()
 st.set_page_config(page_title="Veil", page_icon="◈", layout="wide")
@@ -24,7 +24,7 @@ s = st.session_state
 
 st.title("Veil")
 st.write("Sensitive data in. Filtered insights out. A temporary workspace for analysis.")
-st.info("Planner: Qwen Cloud with local Codex fallback. Daytona processing awaits Person 2’s integration. Use synthetic data only.")
+st.info("Integrated prototype: Qwen Cloud with local Codex fallback and Daytona processing. Use synthetic data only.")
 st.caption("The app server temporarily handles uploads in memory. Uploaded records must never be sent to the model.")
 
 
@@ -78,8 +78,18 @@ with left:
                 with st.spinner("Processing in Daytona…"):
                     s.workspace_id = create_workspace(data)
                     s.result = run_analysis(s.workspace_id, s.plan_result["plan"])
+            except WorkspaceCreationError as exc:
+                s.workspace_id = exc.workspace_id
+                s.processing_error = str(exc)
+                if s.workspace_id:
+                    s.deletion_message = {"deleted": False, "message": "Setup cleanup is unconfirmed. Retry workspace deletion."}
+            except RuntimeError as exc:
+                # Service RuntimeErrors are deliberately sanitized at the boundary.
+                s.processing_error = str(exc)
+                if s.workspace_id:
+                    cleanup()
             except Exception:
-                s.processing_error = "Processing failed. No report was produced. Daytona integration is not yet connected."
+                s.processing_error = "Processing failed. No report was produced."
                 if s.workspace_id:
                     cleanup()
             finally:

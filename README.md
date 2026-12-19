@@ -2,8 +2,9 @@
 
 Upload synthetic student data, plan an aggregate analysis without sending
 records to a model, execute in Daytona, download filtered results, and delete
-the workspace. **The model and Daytona integrations are intentionally pending.**
-The skeleton never pretends that a model request, computation, or deletion succeeded.
+the workspace. **Qwen/Codex planning and Daytona execution are integrated.**
+Configure a local Daytona key to run cloud analysis; Qwen is optional when the
+local Codex CLI is authenticated. See PERSON3.md and docs/person-2-handoff.md.
 
 ## Start
 
@@ -17,11 +18,13 @@ cp .env.example .env
 streamlit run app.py
 ```
 
-Without API keys the UI still opens, generates sample data, and explains the
-unimplemented planner. It does not create a sandbox or return invented results.
+The UI opens without API keys. Planning can use the authenticated local Codex
+CLI; cloud execution requires DAYTONA_API_KEY in your ignored .env. Missing
+credentials produce an explicit error, never simulated results. The tested
+dependency versions are pinned in requirements.txt.
 
 ```sh
-python3 -m unittest -v test_core
+python3 -m unittest discover -v
 ```
 
 ## File ownership
