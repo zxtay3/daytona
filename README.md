@@ -95,3 +95,15 @@ has mean 80; a separate three-person department must be absent from output.
 Before presenting: verify real upload → plan → execute → download → confirmed
 delete, correct arithmetic, small-group suppression, identifier rejection,
 and truthful failure states. Remove the skeleton banner only after integration.
+
+## Integrated UI demo
+
+1. Select Synthetic sample (or upload a synthetic CSV up to 10 MB).
+2. Enter a question and click Generate plan.
+3. Inspect What the AI receives and the proposed plan.
+4. Click Run analysis; review and download the aggregate CSV.
+5. Delete workspace and check confirmation. Failed cleanup retains a retry reference.
+
+Changing datasets invalidates the old plan and clears old results. Delete any
+active workspace before processing a different dataset. The approved schema is
+imported from contracts.py and never includes identifier columns.
